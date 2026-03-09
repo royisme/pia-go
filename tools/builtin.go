@@ -51,14 +51,14 @@ func Globals() []types.AgentTool {
 
 // BashTool executes shell commands.
 func BashTool() types.AgentTool {
-	schema, _ := json.Marshal(map[string]interface{}{
+	schema, _ := json.Marshal(map[string]any{
 		"type": "object",
-		"properties": map[string]interface{}{
-			"command": map[string]interface{}{
+		"properties": map[string]any{
+			"command": map[string]any{
 				"type":        "string",
 				"description": "The shell command to execute",
 			},
-			"workdir": map[string]interface{}{
+			"workdir": map[string]any{
 				"type":        "string",
 				"description": "Working directory (optional, defaults to current)",
 			},
@@ -150,18 +150,18 @@ func BashTool() types.AgentTool {
 
 // ReadFileTool reads file contents.
 func ReadFileTool() types.AgentTool {
-	schema, _ := json.Marshal(map[string]interface{}{
+	schema, _ := json.Marshal(map[string]any{
 		"type": "object",
-		"properties": map[string]interface{}{
-			"path": map[string]interface{}{
+		"properties": map[string]any{
+			"path": map[string]any{
 				"type":        "string",
 				"description": "Path to the file to read",
 			},
-			"offset": map[string]interface{}{
+			"offset": map[string]any{
 				"type":        "number",
 				"description": "Line number to start reading from (1-indexed, optional)",
 			},
-			"limit": map[string]interface{}{
+			"limit": map[string]any{
 				"type":        "number",
 				"description": "Maximum number of lines to read (optional)",
 			},
@@ -215,17 +215,11 @@ func ReadFileTool() types.AgentTool {
 
 			start := 0
 			if args.Offset != nil && *args.Offset > 0 {
-				start = *args.Offset - 1
-				if start > total {
-					start = total
-				}
+				start = min(*args.Offset-1, total)
 			}
 			end := total
 			if args.Limit != nil && *args.Limit >= 0 {
-				end = start + *args.Limit
-				if end > total {
-					end = total
-				}
+				end = min(start+*args.Limit, total)
 			}
 
 			header := fmt.Sprintf("[%d lines]", total)
@@ -261,14 +255,14 @@ func ReadFileTool() types.AgentTool {
 
 // WriteFileTool writes content to a file.
 func WriteFileTool() types.AgentTool {
-	schema, _ := json.Marshal(map[string]interface{}{
+	schema, _ := json.Marshal(map[string]any{
 		"type": "object",
-		"properties": map[string]interface{}{
-			"path": map[string]interface{}{
+		"properties": map[string]any{
+			"path": map[string]any{
 				"type":        "string",
 				"description": "Path to the file to write",
 			},
-			"content": map[string]interface{}{
+			"content": map[string]any{
 				"type":        "string",
 				"description": "Content to write to the file",
 			},
@@ -319,38 +313,80 @@ func WriteFileTool() types.AgentTool {
 	)
 }
 
+// editFuzzyHint returns up to 3 lines from content that share significant
+// words with the first line of oldText, to help users locate the right text.
+func editFuzzyHint(content, oldText string) string {
+	firstLine := strings.TrimSpace(strings.SplitN(oldText, "\n", 2)[0])
+	if firstLine == "" {
+		return ""
+	}
+	// Collect words (length >= 3) from the first line of oldText as search tokens.
+	words := strings.FieldsFunc(strings.ToLower(firstLine), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '_'
+	})
+	var tokens []string
+	for _, w := range words {
+		if len(w) >= 3 {
+			tokens = append(tokens, w)
+		}
+	}
+	if len(tokens) == 0 {
+		return ""
+	}
+	var matches []string
+	for _, line := range strings.Split(content, "\n") {
+		lower := strings.ToLower(line)
+		for _, tok := range tokens {
+			if strings.Contains(lower, tok) {
+				matches = append(matches, strings.TrimSpace(line))
+				break
+			}
+		}
+		if len(matches) == 3 {
+			break
+		}
+	}
+	if len(matches) == 0 {
+		return ""
+	}
+	return strings.Join(matches, "\n")
+}
+
 // EditFileTool edits a file by replacing exact text.
 func EditFileTool() types.AgentTool {
-	schema, _ := json.Marshal(map[string]interface{}{
+	schema, _ := json.Marshal(map[string]any{
 		"type": "object",
-		"properties": map[string]interface{}{
-			"path": map[string]interface{}{
+		"properties": map[string]any{
+			"path": map[string]any{
 				"type":        "string",
 				"description": "Path to the file to edit",
 			},
-			"oldText": map[string]interface{}{
+			"old_text": map[string]any{
 				"type":        "string",
-				"description": "Exact text to find and replace (must match exactly)",
+				"description": "Exact text to replace (must match exactly including whitespace and indentation)",
 			},
-			"newText": map[string]interface{}{
+			"new_text": map[string]any{
 				"type":        "string",
-				"description": "New text to replace the old text with",
+				"description": "Replacement text",
 			},
 		},
-		"required": []string{"path", "oldText", "newText"},
+		"required": []string{"path", "old_text", "new_text"},
 	})
 
 	return provider.NewTool("edit_file", "Edit File",
-		"Edit a file by replacing exact text. The oldText must match exactly, including whitespace and indentation.",
+		"Edit a file by replacing the first exact occurrence of old_text with new_text. Matching is exact, including whitespace and indentation. Returns an error with similar lines if old_text is not found, or an ambiguity error if old_text appears more than once.",
 		schema,
 		func(params json.RawMessage, ctx types.ToolContext) (types.ToolResult, error) {
 			var args struct {
 				Path    string `json:"path"`
-				OldText string `json:"oldText"`
-				NewText string `json:"newText"`
+				OldText string `json:"old_text"`
+				NewText string `json:"new_text"`
 			}
 			if err := json.Unmarshal(params, &args); err != nil {
 				return types.ErrorToolResult("Invalid arguments: " + err.Error()), types.NewToolInvalidArgsError(err.Error())
+			}
+			if args.OldText == "" {
+				return types.ErrorToolResult("missing 'old_text' parameter"), types.NewToolInvalidArgsError("missing 'old_text' parameter")
 			}
 			if ctx.Cancel.IsCancelled() {
 				return types.ErrorToolResult("Cancelled"), &types.ToolError{Cancelled: true}
@@ -367,8 +403,17 @@ func EditFileTool() types.AgentTool {
 			}
 
 			contentStr := string(content)
-			if !strings.Contains(contentStr, args.OldText) {
-				return types.ErrorToolResult("oldText not found in file"), types.NewToolFailedError("oldText not found")
+			count := strings.Count(contentStr, args.OldText)
+			if count == 0 {
+				msg := "old_text not found in file"
+				if hint := editFuzzyHint(contentStr, args.OldText); hint != "" {
+					msg += ". Similar lines found:\n" + hint
+				}
+				return types.ErrorToolResult(msg), types.NewToolFailedError(msg)
+			}
+			if count > 1 {
+				msg := fmt.Sprintf("old_text is ambiguous: found %d occurrences. Provide more surrounding context to make it unique.", count)
+				return types.ErrorToolResult(msg), types.NewToolFailedError(msg)
 			}
 
 			newContent := strings.Replace(contentStr, args.OldText, args.NewText, 1)
@@ -390,14 +435,14 @@ func EditFileTool() types.AgentTool {
 
 // ListFilesTool lists files in a directory.
 func ListFilesTool() types.AgentTool {
-	schema, _ := json.Marshal(map[string]interface{}{
+	schema, _ := json.Marshal(map[string]any{
 		"type": "object",
-		"properties": map[string]interface{}{
-			"path": map[string]interface{}{
+		"properties": map[string]any{
+			"path": map[string]any{
 				"type":        "string",
 				"description": "Directory path to list",
 			},
-			"recursive": map[string]interface{}{
+			"recursive": map[string]any{
 				"type":        "boolean",
 				"description": "Whether to list recursively (optional, defaults to false)",
 			},
@@ -497,7 +542,6 @@ func ListFilesTool() types.AgentTool {
 
 			switch {
 			case err == nil || errors.Is(err, errToolTruncated):
-				// ok — continue
 			case errors.Is(err, errToolCancelled):
 				return types.ErrorToolResult("Cancelled"), &types.ToolError{Cancelled: true}
 			case errors.Is(err, errToolTimeout):
@@ -523,22 +567,22 @@ func ListFilesTool() types.AgentTool {
 
 // SearchFileTool searches for a pattern in files.
 func SearchFileTool() types.AgentTool {
-	schema, _ := json.Marshal(map[string]interface{}{
+	schema, _ := json.Marshal(map[string]any{
 		"type": "object",
-		"properties": map[string]interface{}{
-			"path": map[string]interface{}{
+		"properties": map[string]any{
+			"path": map[string]any{
 				"type":        "string",
 				"description": "Directory path to search in (optional, defaults to current directory)",
 			},
-			"pattern": map[string]interface{}{
+			"pattern": map[string]any{
 				"type":        "string",
 				"description": "Pattern to search for (grep-style)",
 			},
-			"include": map[string]interface{}{
+			"include": map[string]any{
 				"type":        "string",
 				"description": "File pattern to include (e.g., '*.go')",
 			},
-			"case_sensitive": map[string]interface{}{
+			"case_sensitive": map[string]any{
 				"type":        "boolean",
 				"description": "Case sensitive search (default false)",
 			},
