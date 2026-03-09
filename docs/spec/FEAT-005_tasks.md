@@ -4,7 +4,7 @@
 - **Spec**: [FEAT-005_spec.md](./FEAT-005_spec.md)
 - **分支**: feat/FEAT-005-manual-cache
 - **分配 Agent**: haiku-dev
-- **状态**: pending
+- **状态**: merged
 
 ## 任务列表
 
@@ -12,13 +12,13 @@
 - **描述**: 在 `types/types.go` 中添加 `CacheStrategyManual` 常量（若不存在）和 `ManualCacheConfig{CacheSystem, CacheTools, CacheMessages bool}` 结构体，并在 `CacheConfig` 中添加 `Manual *ManualCacheConfig` 字段
 - **文件**: `types/types.go`
 - **依赖**: 无
-- **状态**: pending
+- **状态**: merged
 
 ### T2: 确认编译无误
 - **描述**: 运行 `go build ./...` 确认无 breaking change，检查所有使用 `CacheConfig` 的地方是否需要更新
 - **文件**: 全局
 - **依赖**: T1
-- **状态**: pending
+- **状态**: merged
 
 ## 完成标准
 - [ ] `CacheStrategyManual` 存在
