@@ -17,8 +17,10 @@ func NewProviderRegistry() *ProviderRegistry {
 func DefaultRegistry() *ProviderRegistry {
 	registry := NewProviderRegistry()
 	registry.Register(APIOpenAICompletions, NewOpenAICompatProvider(defaultOpenAICompatBaseURL).WithProvider("openai"))
+	registry.Register(APIOpenAIResponses, NewOpenAIResponsesProvider())
 	registry.Register(APIAnthropicMessages, NewAnthropicProvider("https://api.anthropic.com"))
 	registry.Register(APIAzureOpenAIResponses, NewAzureOpenAIProvider())
+	registry.Register(APIGoogleGenerativeAI, NewGoogleProvider())
 	return registry
 }
 
