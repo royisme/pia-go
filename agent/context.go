@@ -414,7 +414,10 @@ func estimateContentTokens(content types.Content) int {
 	case types.ContentTypeText:
 		tokens += estimateStringTokens(content.Text)
 	case types.ContentTypeImage:
-		tokens += estimateStringTokens(content.Data) + estimateStringTokens(content.MimeType)
+		// tokens = clamp(len(base64Data) * 3 / 4 / 750, 85, 16000)
+		dataLen := len(content.Data)
+		rawTokens := float64(dataLen) * 3 / 4 / 750
+		tokens += clamp(rawTokens, 85, 16000)
 	case types.ContentTypeThinking:
 		tokens += estimateStringTokens(content.Thinking) + estimateStringTokens(content.Signature)
 	case types.ContentTypeToolCall:
@@ -431,4 +434,14 @@ func estimateStringTokens(value string) int {
 		return 0
 	}
 	return int(math.Ceil(float64(len(value)) / 4.0))
+}
+
+func clamp(value, min, max float64) int {
+	if value < min {
+		return int(min)
+	}
+	if value > max {
+		return int(max)
+	}
+	return int(value)
 }
