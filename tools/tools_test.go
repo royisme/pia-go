@@ -31,7 +31,7 @@ func TestReadWriteEditAndSearchTools(t *testing.T) {
 		t.Fatalf("read failed: %v %#v", err, readResult)
 	}
 
-	editArgs, _ := json.Marshal(map[string]any{"path": file, "oldText": "hello world", "newText": "updated"})
+	editArgs, _ := json.Marshal(map[string]any{"path": file, "old_text": "hello world", "new_text": "updated"})
 	_, err = EditFileTool().Execute(editArgs, testCtx("edit_file"))
 	if err != nil {
 		t.Fatalf("edit failed: %v", err)
@@ -83,7 +83,7 @@ func TestRelativePathTraversalIsRejected(t *testing.T) {
 
 func TestListFilesTruncatesLargeRecursiveOutput(t *testing.T) {
 	root := t.TempDir()
-	for i := 0; i < 220; i++ {
+	for i := range 220 {
 		name := filepath.Join(root, "dir", time.Now().Add(time.Duration(i)*time.Nanosecond).Format("150405.000000000")+".txt")
 		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 			t.Fatalf("mkdir failed: %v", err)
@@ -99,5 +99,107 @@ func TestListFilesTruncatesLargeRecursiveOutput(t *testing.T) {
 	}
 	if !strings.Contains(result.Content[0].Text, "showing first 200") {
 		t.Fatalf("expected truncation notice, got %q", result.Content[0].Text)
+	}
+}
+
+func execEdit(t *testing.T, path, oldText, newText string) (types.ToolResult, error) {
+	t.Helper()
+	params, _ := json.Marshal(map[string]string{
+		"path":     path,
+		"old_text": oldText,
+		"new_text": newText,
+	})
+	return EditFileTool().Execute(params, testCtx("edit_file"))
+}
+
+func TestEditFileTool_NormalReplace(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hello.txt")
+	if err := os.WriteFile(path, []byte("Hello, world!\nThis is a test.\n"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	result, err := execEdit(t, path, "Hello, world!", "Hi, earth!")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	got, _ := os.ReadFile(path)
+	if !strings.Contains(string(got), "Hi, earth!") {
+		t.Errorf("replacement not applied; content: %s", got)
+	}
+	if strings.Contains(string(got), "Hello, world!") {
+		t.Errorf("old text still present; content: %s", got)
+	}
+	if len(result.Content) == 0 || !strings.Contains(result.Content[0].Text, "Replaced") {
+		t.Errorf("unexpected result content: %+v", result.Content)
+	}
+}
+
+func TestEditFileTool_OldTextNotFound(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "file.txt")
+	if err := os.WriteFile(path, []byte("alpha beta gamma\n"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	result, err := execEdit(t, path, "zeta theta", "replaced")
+	if err == nil {
+		t.Fatal("expected error when old_text not found")
+	}
+	msg := result.Content[0].Text
+	if !strings.Contains(msg, "not found") {
+		t.Errorf("expected 'not found' in error, got: %s", msg)
+	}
+}
+
+func TestEditFileTool_OldTextNotFound_FuzzyHint(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "code.go")
+	if err := os.WriteFile(path, []byte("func hello() {\n\treturn\n}\n"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	// "helo" is close to "hello" — fuzzy hint should include the similar line
+	result, err := execEdit(t, path, "func helo()", "func world()")
+	if err == nil {
+		t.Fatal("expected error for not-found old_text")
+	}
+	msg := result.Content[0].Text
+	if !strings.Contains(msg, "Similar lines") {
+		t.Errorf("expected fuzzy hint in message, got: %s", msg)
+	}
+}
+
+func TestEditFileTool_AmbiguousOldText(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "dup.txt")
+	original := "foo bar\nfoo bar\nbaz\n"
+	if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	result, err := execEdit(t, path, "foo bar", "replaced")
+	if err == nil {
+		t.Fatal("expected ambiguity error")
+	}
+	msg := result.Content[0].Text
+	if !strings.Contains(msg, "ambiguous") {
+		t.Errorf("expected 'ambiguous' in error, got: %s", msg)
+	}
+	// File must be unmodified
+	got, _ := os.ReadFile(path)
+	if string(got) != original {
+		t.Errorf("file was modified despite ambiguity error")
+	}
+}
+
+func TestEditFileTool_PathNotFound(t *testing.T) {
+	result, err := execEdit(t, "/nonexistent/path/nope.txt", "old", "new")
+	if err == nil {
+		t.Fatal("expected error for nonexistent file")
+	}
+	msg := result.Content[0].Text
+	if !strings.Contains(msg, "Cannot read") {
+		t.Errorf("expected 'Cannot read' in error, got: %s", msg)
 	}
 }
