@@ -457,6 +457,7 @@ func (l *AgentLoop) streamAssistantResponse(ctx context.Context) (*types.Message
 			return nil, providerErr
 		}
 		delay := retryDelay(l.config.RetryConfig, attempt, providerErr)
+		log.Printf("Retry attempt %d/%d after %v: %v", attempt, maxAttempts, delay, providerErr)
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
