@@ -4,7 +4,7 @@
 - **Spec**: [FEAT-003_spec.md](./FEAT-003_spec.md)
 - **分支**: feat/FEAT-003-tool-label
 - **分配 Agent**: haiku-dev
-- **状态**: pending
+- **状态**: merged
 
 ## 任务列表
 
@@ -12,7 +12,7 @@
 - **描述**: 确认 `types.AgentTool` 接口是否已有 `Label()` 方法。若已有，逐一检查 `tools/builtin.go` 中所有工具是否实现并返回有意义的 label；若缺失则先补全接口，再实现所有工具的 label
 - **文件**: `types/types.go`, `tools/builtin.go`
 - **依赖**: 无
-- **状态**: pending
+- **状态**: merged
 
 ## 完成标准
 - [ ] `types.AgentTool` 接口含 `Label() string`
