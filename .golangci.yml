@@ -1,0 +1,45 @@
+# golangci-lint v2 config
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errcheck     # 检查未处理的 error 返回值
+    - govet        # go vet 静态分析
+    - staticcheck  # 全面的静态检查
+    - ineffassign  # 无效赋值检测
+    - unused       # 未使用的代码
+    - revive       # 通用 lint（golint 继任者）
+    - misspell     # 英文拼写检查
+    - bodyclose    # HTTP response body 未关闭检测
+    - nilerr       # 检查 return nil, nil 等错误模式
+    - errorlint    # error 包装使用规范
+
+  settings:
+    revive:
+      rules:
+        - name: exported
+          disabled: true  # 不强制要求所有导出符号都有注释
+    goimports:
+      local-prefixes: github.com/yologdev/yoagent
+    errcheck:
+      exclude-functions:
+        - fmt.Fprintln  # 测试 mock server 中写 SSE 流，忽略写入错误
+
+  exclusions:
+    rules:
+      # 测试文件放宽 errcheck / revive / staticcheck 风格建议
+      - path: _test\.go
+        linters:
+          - errcheck
+          - revive
+          - staticcheck
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+
+issues:
+  max-issues-per-linter: 50
+  max-same-issues: 10
