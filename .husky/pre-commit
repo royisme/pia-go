@@ -1,0 +1,52 @@
+#!/usr/bin/env sh
+# Go quality checks — run before every commit
+# Checks: fmt, vet, lint, test
+
+set -e
+
+YELLOW='\033[1;33m'
+GREEN='\033[0;32m'
+RED='\033[0;31m'
+NC='\033[0m'
+
+step() { printf "${YELLOW}▶ %s${NC}\n" "$1"; }
+ok()   { printf "${GREEN}✔ %s${NC}\n" "$1"; }
+fail() { printf "${RED}✘ %s${NC}\n" "$1"; exit 1; }
+
+# ── 1. Format check ──────────────────────────────────────────────────────────
+step "gofmt"
+UNFORMATTED=$(gofmt -l .)
+if [ -n "$UNFORMATTED" ]; then
+  echo "The following files need formatting (run: gofmt -w .):"
+  echo "$UNFORMATTED"
+  fail "gofmt check failed"
+fi
+ok "gofmt"
+
+# ── 2. Vet ───────────────────────────────────────────────────────────────────
+step "go vet"
+go vet ./... || fail "go vet failed"
+ok "go vet"
+
+# ── 3. Lint ──────────────────────────────────────────────────────────────────
+step "golangci-lint"
+if command -v golangci-lint > /dev/null 2>&1; then
+  CURRENT_BRANCH=$(git branch --show-current)
+  if [ "$CURRENT_BRANCH" = "main" ] || [ -z "$CURRENT_BRANCH" ]; then
+    # On main: full scan — keeps the baseline clean
+    golangci-lint run --timeout 120s || fail "golangci-lint failed"
+  else
+    # On feature branch: only issues introduced since main — avoids historical debt noise
+    golangci-lint run --new-from-rev=main --timeout 120s || fail "golangci-lint failed"
+  fi
+  ok "golangci-lint"
+else
+  printf "${YELLOW}⚠ golangci-lint not found, skipping (install: https://golangci-lint.run/welcome/install/)${NC}\n"
+fi
+
+# ── 4. Tests ─────────────────────────────────────────────────────────────────
+step "go test"
+go test -timeout 120s -count=1 ./... || fail "go test failed"
+ok "go test"
+
+printf "${GREEN}\n✔ All checks passed — committing.${NC}\n"
