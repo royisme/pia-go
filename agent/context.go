@@ -6,7 +6,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/yologdev/yoagent/types"
+	"github.com/royisme/pia-go/types"
 )
 
 const defaultToolOutputMaxLines = 50

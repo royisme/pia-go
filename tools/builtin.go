@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yologdev/yoagent/provider"
-	"github.com/yologdev/yoagent/types"
+	"github.com/royisme/pia-go/provider"
+	"github.com/royisme/pia-go/types"
 )
 
 const (

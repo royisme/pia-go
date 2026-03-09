@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/yologdev/yoagent/types"
+	"github.com/royisme/pia-go/types"
 )
 
 // OpenAICompatProvider implements StreamProvider for OpenAI-compatible APIs

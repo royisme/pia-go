@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/yologdev/yoagent/types"
+	"github.com/royisme/pia-go/types"
 )
 
 func TestRunOpenAICompatValidationStub(t *testing.T) {

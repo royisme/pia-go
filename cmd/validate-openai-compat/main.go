@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/yologdev/yoagent/internal/validation"
+	"github.com/royisme/pia-go/internal/validation"
 )
 
 func main() {

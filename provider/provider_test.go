@@ -9,7 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/yologdev/yoagent/types"
+	"github.com/royisme/pia-go/types"
 )
 
 func TestDefaultRegistry(t *testing.T) {

@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/yologdev/yoagent/agent"
-	"github.com/yologdev/yoagent/provider"
-	"github.com/yologdev/yoagent/types"
+	"github.com/royisme/pia-go/agent"
+	"github.com/royisme/pia-go/provider"
+	"github.com/royisme/pia-go/types"
 )
 
 const (
@@ -158,7 +158,7 @@ func (validationReadTool) Execute(params json.RawMessage, ctx types.ToolContext)
 	if ctx.OnProgress != nil {
 		ctx.OnProgress("Read 1 lines from go.mod")
 	}
-	return types.TextToolResult("module github.com/yologdev/yoagent"), nil
+	return types.TextToolResult("module github.com/royisme/pia-go"), nil
 }
 
 func newStubServer(result *Result) (string, func()) {

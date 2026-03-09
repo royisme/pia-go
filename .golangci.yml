@@ -21,7 +21,7 @@ linters:
         - name: exported
           disabled: true  # 不强制要求所有导出符号都有注释
     goimports:
-      local-prefixes: github.com/yologdev/yoagent
+      local-prefixes: github.com/royisme/pia-go
     errcheck:
       exclude-functions:
         - fmt.Fprintln  # 测试 mock server 中写 SSE 流，忽略写入错误

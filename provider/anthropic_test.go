@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	anthropic "github.com/anthropics/anthropic-sdk-go"
-	"github.com/yologdev/yoagent/types"
+	"github.com/royisme/pia-go/types"
 )
 
 func TestAnthropicProviderBuildParamsTranslatesMessagesAndTools(t *testing.T) {

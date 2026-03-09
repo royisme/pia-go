@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	"github.com/yologdev/yoagent/types"
+	"github.com/royisme/pia-go/types"
 )
 
 func TestEstimateContentTokens_Image(t *testing.T) {

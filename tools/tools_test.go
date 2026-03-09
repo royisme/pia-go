@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yologdev/yoagent/types"
+	"github.com/royisme/pia-go/types"
 )
 
 func testCtx(name string) types.ToolContext {

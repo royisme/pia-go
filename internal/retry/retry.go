@@ -6,7 +6,7 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/yologdev/yoagent/provider"
+	"github.com/royisme/pia-go/provider"
 )
 
 // ---------------------------------------------------------------------------

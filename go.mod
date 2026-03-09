@@ -1,4 +1,4 @@
-module github.com/yologdev/yoagent
+module github.com/royisme/pia-go
 
 go 1.23.0
 

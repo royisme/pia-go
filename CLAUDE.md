@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**yoagent** (`github.com/yologdev/yoagent`) is a Go-based self-iterating agent framework. The goal is an agent that can reason, call tools, and ultimately upgrade/evolve itself. The CLI entry point accepts user messages in a REPL loop and drives a streaming LLM agent.
+**yoagent** (`github.com/royisme/pia-go`) is a Go-based self-iterating agent framework. The goal is an agent that can reason, call tools, and ultimately upgrade/evolve itself. The CLI entry point accepts user messages in a REPL loop and drives a streaming LLM agent.
 
 ## Commands
 

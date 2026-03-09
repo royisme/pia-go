@@ -8,10 +8,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/yologdev/yoagent/agent"
-	"github.com/yologdev/yoagent/provider"
-	"github.com/yologdev/yoagent/tools"
-	"github.com/yologdev/yoagent/types"
+	"github.com/royisme/pia-go/agent"
+	"github.com/royisme/pia-go/provider"
+	"github.com/royisme/pia-go/tools"
+	"github.com/royisme/pia-go/types"
 )
 
 func main() {

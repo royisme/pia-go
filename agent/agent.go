@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"sync"
 
-	"github.com/yologdev/yoagent/provider"
-	"github.com/yologdev/yoagent/skills"
-	"github.com/yologdev/yoagent/types"
+	"github.com/royisme/pia-go/provider"
+	"github.com/royisme/pia-go/skills"
+	"github.com/royisme/pia-go/types"
 )
 
 type StateSnapshot struct {
