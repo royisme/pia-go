@@ -16,7 +16,8 @@ func NewProviderRegistry() *ProviderRegistry {
 
 func DefaultRegistry() *ProviderRegistry {
 	registry := NewProviderRegistry()
-	registry.Register(APIOpenAICompletions, NewOpenAICompatProvider("https://api.openai.com"))
+	registry.Register(APIOpenAICompletions, NewOpenAICompatProvider(defaultOpenAICompatBaseURL).WithProvider("openai"))
+	registry.Register(APIAnthropicMessages, NewAnthropicProvider("https://api.anthropic.com"))
 	registry.Register(APIAzureOpenAIResponses, NewAzureOpenAIProvider())
 	return registry
 }
@@ -51,6 +52,12 @@ func (r *ProviderRegistry) Stream(ctx context.Context, model ModelConfig, cfg St
 	provider, ok := r.Get(model.API)
 	if !ok {
 		return &ProviderError{Other: fmt.Sprintf("no provider registered for protocol %s", model.API)}
+	}
+	if cfg.Model == "" {
+		cfg.Model = model.ID
+		if cfg.Model == "" {
+			cfg.Model = model.Name
+		}
 	}
 	cfg.ModelConfig = &model
 	return provider.Stream(ctx, cfg, events)

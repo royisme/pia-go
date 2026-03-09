@@ -6,8 +6,18 @@ import (
 	"sync"
 
 	"github.com/yologdev/yoagent/provider"
+	"github.com/yologdev/yoagent/skills"
 	"github.com/yologdev/yoagent/types"
 )
+
+type StateSnapshot struct {
+	Version       int                  `json:"version"`
+	Messages      []types.AgentMessage `json:"messages"`
+	SteeringQueue []types.AgentMessage `json:"steeringQueue,omitempty"`
+	FollowUpQueue []types.AgentMessage `json:"followUpQueue,omitempty"`
+	SteeringMode  QueueMode            `json:"steeringMode,omitempty"`
+	FollowUpMode  QueueMode            `json:"followUpMode,omitempty"`
+}
 
 // QueueMode for steering and follow-up messages
 type QueueMode int
@@ -90,6 +100,25 @@ func New(provider provider.StreamProvider) *Agent {
 
 func (a *Agent) WithSystemPrompt(prompt string) *Agent {
 	a.SystemPrompt = prompt
+	return a
+}
+
+func (a *Agent) WithSkills(skillSet *skills.SkillSet) *Agent {
+	if skillSet == nil {
+		return a
+	}
+
+	promptFragment := skillSet.FormatForPrompt()
+	if promptFragment == "" {
+		return a
+	}
+
+	if a.SystemPrompt == "" {
+		a.SystemPrompt = promptFragment
+	} else {
+		a.SystemPrompt += "\n\n" + promptFragment
+	}
+
 	return a
 }
 
@@ -221,6 +250,52 @@ func (a *Agent) RestoreMessages(jsonStr string) error {
 		return err
 	}
 	a.messages = msgs
+	return nil
+}
+
+func (a *Agent) SaveState() (string, error) {
+	a.queueMu.Lock()
+	defer a.queueMu.Unlock()
+
+	snapshot := StateSnapshot{
+		Version:       1,
+		Messages:      append([]types.AgentMessage{}, a.messages...),
+		SteeringQueue: append([]types.AgentMessage{}, a.steeringQueue...),
+		FollowUpQueue: append([]types.AgentMessage{}, a.followUpQueue...),
+		SteeringMode:  a.steeringMode,
+		FollowUpMode:  a.followUpMode,
+	}
+
+	data, err := json.Marshal(snapshot)
+	return string(data), err
+}
+
+func (a *Agent) RestoreState(jsonStr string) error {
+	if len(jsonStr) > 0 && jsonStr[0] == '[' {
+		if err := a.RestoreMessages(jsonStr); err != nil {
+			return err
+		}
+		a.queueMu.Lock()
+		a.steeringQueue = nil
+		a.followUpQueue = nil
+		a.steeringMode = QueueModeOneAtATime
+		a.followUpMode = QueueModeOneAtATime
+		a.queueMu.Unlock()
+		return nil
+	}
+
+	var snapshot StateSnapshot
+	if err := json.Unmarshal([]byte(jsonStr), &snapshot); err != nil {
+		return err
+	}
+
+	a.messages = append([]types.AgentMessage{}, snapshot.Messages...)
+	a.queueMu.Lock()
+	a.steeringQueue = append([]types.AgentMessage{}, snapshot.SteeringQueue...)
+	a.followUpQueue = append([]types.AgentMessage{}, snapshot.FollowUpQueue...)
+	a.steeringMode = snapshot.SteeringMode
+	a.followUpMode = snapshot.FollowUpMode
+	a.queueMu.Unlock()
 	return nil
 }
 

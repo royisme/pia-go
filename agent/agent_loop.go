@@ -14,6 +14,12 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
+type partialToolCallState struct {
+	ID            string
+	Name          string
+	ArgumentsText string
+}
+
 type ConvertToLlmFn func([]types.AgentMessage) []types.Message
 type TransformContextFn func([]types.AgentMessage) []types.AgentMessage
 type GetMessagesFn func() []types.AgentMessage
@@ -87,19 +93,24 @@ func (l *AgentLoop) run(prompts []types.AgentMessage) {
 	l.cancel = cancel
 	defer cancel()
 
-	// Apply input filters
-	prompts = l.applyInputFilters(prompts)
+	resumeOnly := len(prompts) == 0
 
-	if len(prompts) == 0 {
+	if !resumeOnly {
+		prompts = l.applyInputFilters(prompts)
+		if len(prompts) == 0 {
+			return
+		}
+
+		for _, p := range prompts {
+			l.context.Messages = append(l.context.Messages, p)
+		}
+
+		l.emit(types.EventAgentStart, types.EventData{Prompt: "prompts added"})
+	} else if len(l.context.Messages) == 0 {
 		return
+	} else {
+		l.emit(types.EventAgentStart, types.EventData{Prompt: "resume"})
 	}
-
-	// Add prompts to context
-	for _, p := range prompts {
-		l.context.Messages = append(l.context.Messages, p)
-	}
-
-	l.emit(types.EventAgentStart, types.EventData{Prompt: "prompts added"})
 
 	turnNumber := 0
 	var tracker *ExecutionTracker
@@ -121,6 +132,10 @@ func (l *AgentLoop) run(prompts []types.AgentMessage) {
 		// Get steering messages unless a prior outer-loop carryover exists.
 		if len(pending) == 0 {
 			pending = l.getSteeringMessages()
+			if len(pending) == 0 && resumeOnly {
+				pending = l.getFollowUpMessages()
+			}
+			resumeOnly = false
 		}
 
 		// Inner loop
@@ -225,11 +240,6 @@ func (l *AgentLoop) run(prompts []types.AgentMessage) {
 			var toolResults []types.Message
 
 			if len(toolCalls) > 0 {
-				l.emit(types.EventTurnEnd, types.EventData{
-					Message:     &agentMsg,
-					ToolResults: []types.Message{},
-				})
-
 				// Execute tools
 				execResult := l.executeToolCalls(toolCalls, ctx)
 				toolResults = execResult.ToolResults
@@ -241,16 +251,15 @@ func (l *AgentLoop) run(prompts []types.AgentMessage) {
 				}
 
 				hasToolCalls = true
-			} else {
-				// No tool calls, turn ends here
-				if l.config.AfterTurn != nil {
-					l.config.AfterTurn(l.context.Messages, message.Usage)
-				}
-				l.emit(types.EventTurnEnd, types.EventData{
-					Message:     &agentMsg,
-					ToolResults: []types.Message{},
-				})
 			}
+
+			if l.config.AfterTurn != nil {
+				l.config.AfterTurn(l.context.Messages, message.Usage)
+			}
+			l.emit(types.EventTurnEnd, types.EventData{
+				Message:     &agentMsg,
+				ToolResults: toolResults,
+			})
 
 			// Check steering after turn
 			if len(pending) > 0 {
@@ -388,6 +397,7 @@ func (l *AgentLoop) streamAssistantResponse(ctx context.Context) (*types.Message
 
 			case provider.StreamEventTextDelta:
 				if partialMessage != nil {
+					appendTextDelta(partialMessage, event.ContentIndex, event.Delta)
 					am := types.LlmMessage(*partialMessage)
 					l.emit(types.EventMessageUpdate, types.EventData{
 						Message:   &am,
@@ -398,6 +408,7 @@ func (l *AgentLoop) streamAssistantResponse(ctx context.Context) (*types.Message
 
 			case provider.StreamEventThinkingDelta:
 				if partialMessage != nil {
+					appendThinkingDelta(partialMessage, event.ContentIndex, event.Delta)
 					am := types.LlmMessage(*partialMessage)
 					l.emit(types.EventMessageUpdate, types.EventData{
 						Message:   &am,
@@ -406,8 +417,14 @@ func (l *AgentLoop) streamAssistantResponse(ctx context.Context) (*types.Message
 					})
 				}
 
+			case provider.StreamEventToolCallStart:
+				if partialMessage != nil {
+					ensureToolCallContent(partialMessage, event.ContentIndex, event.ID, event.Name)
+				}
+
 			case provider.StreamEventToolCallDelta:
 				if partialMessage != nil {
+					appendToolCallDelta(partialMessage, event.ContentIndex, event.ID, event.Name, event.Delta)
 					am := types.LlmMessage(*partialMessage)
 					l.emit(types.EventMessageUpdate, types.EventData{
 						Message:   &am,
@@ -482,6 +499,9 @@ func (l *AgentLoop) executeToolCalls(toolCalls []ToolCall, ctx context.Context) 
 	case types.ToolExecutionParallel:
 		return l.executeParallel(toolCalls, ctx)
 	case types.ToolExecutionBatched:
+		if strategy.Size <= 0 {
+			return l.executeParallel(toolCalls, ctx)
+		}
 		return l.executeBatched(toolCalls, strategy.Size, ctx)
 	}
 
@@ -628,6 +648,13 @@ func (l *AgentLoop) executeSingleTool(tc ToolCall, execCtx context.Context) (typ
 		ToolCallID: tc.ID,
 		ToolName:   tc.Name,
 		Cancel:     cancelToken,
+		OnUpdate: func(partial types.ToolResult) {
+			l.emit(types.EventToolExecutionUpdate, types.EventData{
+				ToolCallID:    tc.ID,
+				ToolName:      tc.Name,
+				PartialResult: &partial,
+			})
+		},
 		OnProgress: func(text string) {
 			l.emit(types.EventProgressMessage, types.EventData{
 				ToolCallID: tc.ID,
@@ -731,6 +758,101 @@ func defaultConvertToLlm(messages []types.AgentMessage) []types.Message {
 		}
 	}
 	return result
+}
+
+func ensureContentSlot(message *types.Message, index int) int {
+	if index < 0 {
+		index = len(message.Content)
+	}
+	for len(message.Content) <= index {
+		message.Content = append(message.Content, types.Content{})
+	}
+	return index
+}
+
+func appendTextDelta(message *types.Message, index int, delta string) {
+	idx := ensureContentSlot(message, index)
+	content := &message.Content[idx]
+	if content.Type != "" && content.Type != types.ContentTypeText {
+		message.Content = append(message.Content, types.TextContent(delta))
+		return
+	}
+	content.Type = types.ContentTypeText
+	content.Text += delta
+}
+
+func appendThinkingDelta(message *types.Message, index int, delta string) {
+	idx := ensureContentSlot(message, index)
+	content := &message.Content[idx]
+	if content.Type != "" && content.Type != types.ContentTypeThinking {
+		message.Content = append(message.Content, types.ThinkingContent(delta))
+		return
+	}
+	content.Type = types.ContentTypeThinking
+	content.Thinking += delta
+}
+
+func ensureToolCallContent(message *types.Message, index int, id, name string) {
+	idx := ensureContentSlot(message, index)
+	content := &message.Content[idx]
+	if content.Type != "" && content.Type != types.ContentTypeToolCall {
+		message.Content = append(message.Content, types.ToolCallContent(id, name, nil))
+		return
+	}
+	content.Type = types.ContentTypeToolCall
+	if id != "" {
+		content.ID = id
+	}
+	if name != "" {
+		content.Name = name
+	}
+	if content.Arguments == nil {
+		content.Arguments = json.RawMessage([]byte{})
+	}
+}
+
+func appendToolCallDelta(message *types.Message, index int, id, name, delta string) {
+	state := partialToolCallState{ID: id, Name: name}
+	if existing := toolCallStateAt(message, index); existing != nil {
+		state = *existing
+	}
+	state.ArgumentsText += delta
+
+	ensureToolCallContent(message, index, state.ID, state.Name)
+	idx := index
+	if idx < 0 || idx >= len(message.Content) || message.Content[idx].Type != types.ContentTypeToolCall {
+		idx = len(message.Content) - 1
+	}
+	content := &message.Content[idx]
+	content.ID = state.ID
+	content.Name = state.Name
+	if json.Valid([]byte(state.ArgumentsText)) {
+		content.Arguments = json.RawMessage(state.ArgumentsText)
+		return
+	}
+	encoded, _ := json.Marshal(state.ArgumentsText)
+	content.Arguments = encoded
+}
+
+func toolCallStateAt(message *types.Message, index int) *partialToolCallState {
+	if index < 0 || index >= len(message.Content) {
+		return nil
+	}
+	content := message.Content[index]
+	if content.Type != types.ContentTypeToolCall {
+		return nil
+	}
+	state := &partialToolCallState{ID: content.ID, Name: content.Name}
+	if len(content.Arguments) == 0 {
+		return state
+	}
+	var partial string
+	if err := json.Unmarshal(content.Arguments, &partial); err == nil {
+		state.ArgumentsText = partial
+		return state
+	}
+	state.ArgumentsText = string(content.Arguments)
+	return state
 }
 
 // ExecutionLimits execution limits

@@ -3,6 +3,7 @@ package skills
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -39,7 +40,7 @@ func Load(dirs []string) (*SkillSet, error) {
 		if _, err := os.Stat(dir); os.IsNotExist(err) {
 			continue
 		}
-		source := "dir:" + string(rune('0'+i))
+		source := "dir:" + strconv.Itoa(i)
 		skills, err := loadSkillsFromDir(dir, source)
 		if err != nil {
 			return nil, err

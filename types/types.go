@@ -155,6 +155,56 @@ type AgentMessage struct {
 	Extension *ExtensionMessage
 }
 
+type legacyAgentMessage struct {
+	Llm       *Message          `json:"Llm,omitempty"`
+	Extension *ExtensionMessage `json:"Extension,omitempty"`
+}
+
+func (am AgentMessage) MarshalJSON() ([]byte, error) {
+	if am.Llm != nil {
+		return json.Marshal(am.Llm)
+	}
+	if am.Extension != nil {
+		return json.Marshal(am.Extension)
+	}
+	return []byte("null"), nil
+}
+
+func (am *AgentMessage) UnmarshalJSON(data []byte) error {
+	var legacy legacyAgentMessage
+	if err := json.Unmarshal(data, &legacy); err == nil && (legacy.Llm != nil || legacy.Extension != nil) {
+		am.Llm = legacy.Llm
+		am.Extension = legacy.Extension
+		return nil
+	}
+
+	var envelope struct {
+		Role string `json:"role"`
+	}
+	if err := json.Unmarshal(data, &envelope); err != nil {
+		return err
+	}
+
+	switch envelope.Role {
+	case "extension":
+		var extension ExtensionMessage
+		if err := json.Unmarshal(data, &extension); err != nil {
+			return err
+		}
+		am.Llm = nil
+		am.Extension = &extension
+	default:
+		var message Message
+		if err := json.Unmarshal(data, &message); err != nil {
+			return err
+		}
+		am.Llm = &message
+		am.Extension = nil
+	}
+
+	return nil
+}
+
 func (am *AgentMessage) Role() string {
 	if am.Llm != nil {
 		return am.Llm.RoleString()

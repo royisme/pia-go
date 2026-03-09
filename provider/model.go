@@ -5,6 +5,8 @@ import (
 	"strings"
 )
 
+const defaultOpenAICompatBaseURL = "https://api.openai.com/v1"
+
 type ApiProtocol string
 
 const (
@@ -64,13 +66,20 @@ type ModelConfig struct {
 }
 
 func OpenAIModel(id string) ModelConfig {
-	return ModelConfig{ID: id, Name: id, API: APIOpenAICompletions, Provider: "openai", BaseURL: "https://api.openai.com/v1", Reasoning: true, Compat: ptrCompat(OpenAICompatOpenAI())}
+	return ModelConfig{ID: id, Name: id, API: APIOpenAICompletions, Provider: "openai", BaseURL: defaultOpenAICompatBaseURL, Reasoning: false, ContextWindow: 128000, MaxTokens: 4096, Compat: ptrCompat(OpenAICompatOpenAI())}
 }
 
 func OpenAICompatModel(providerName, id, baseURL string) ModelConfig {
+	providerName = strings.TrimSpace(providerName)
+	if providerName == "" {
+		providerName = "openai-compat"
+	}
 	compat := DefaultOpenAICompat()
-	compat.ThinkingFormat = strings.ToLower(providerName)
-	return ModelConfig{ID: id, Name: id, API: APIOpenAICompletions, Provider: providerName, BaseURL: strings.TrimRight(baseURL, "/"), Compat: ptrCompat(compat)}
+	return ModelConfig{ID: id, Name: id, API: APIOpenAICompletions, Provider: providerName, BaseURL: strings.TrimRight(baseURL, "/"), Reasoning: false, ContextWindow: 128000, MaxTokens: 4096, Compat: ptrCompat(compat)}
+}
+
+func LiteLLMProxyModel(baseURL, id string) ModelConfig {
+	return OpenAICompatModel("litellm", id, baseURL)
 }
 
 func LocalOpenAICompatModel(baseURL, id string) ModelConfig {
