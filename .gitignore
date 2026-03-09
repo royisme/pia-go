@@ -8,3 +8,6 @@ coverage.out
 
 .serena/
 .claude
+
+# Node (husky)
+node_modules/

@@ -495,11 +495,12 @@ func ListFilesTool() types.AgentTool {
 				}
 			}
 
-			switch err {
-			case nil, errToolTruncated:
-			case errToolCancelled:
+			switch {
+			case err == nil || errors.Is(err, errToolTruncated):
+				// ok — continue
+			case errors.Is(err, errToolCancelled):
 				return types.ErrorToolResult("Cancelled"), &types.ToolError{Cancelled: true}
-			case errToolTimeout:
+			case errors.Is(err, errToolTimeout):
 				return types.ErrorToolResult("Listing timed out"), types.NewToolFailedError("Listing timed out")
 			default:
 				return types.ErrorToolResult("Error listing files: " + err.Error()), types.NewToolFailedError(err.Error())
@@ -514,7 +515,7 @@ func ListFilesTool() types.AgentTool {
 
 			return types.ToolResult{
 				Content: []types.Content{types.TextContent(text)},
-				Details: mustJSON(map[string]any{"total": len(entries), "truncated": truncated || err == errToolTruncated}),
+				Details: mustJSON(map[string]any{"total": len(entries), "truncated": truncated || errors.Is(err, errToolTruncated)}),
 			}, nil
 		},
 	)
@@ -596,7 +597,8 @@ func SearchFileTool() types.AgentTool {
 
 			stderrText := strings.TrimSpace(stderr.String())
 			stdoutText := strings.TrimSpace(stdout.String())
-			if exitErr, ok := err.(*exec.ExitError); ok {
+			var exitErr *exec.ExitError
+			if errors.As(err, &exitErr) {
 				exitCode := exitErr.ExitCode()
 				if exitCode == 1 && stdoutText == "" && stderrText == "" {
 					return types.ToolResult{
@@ -629,7 +631,7 @@ func SearchFileTool() types.AgentTool {
 
 			lines := strings.Split(stdoutText, "\n")
 			matchCount := len(lines)
-			text := stdoutText
+			var text string
 			if matchCount >= searchMaxResults {
 				text = fmt.Sprintf("%s\n... (showing first %d matches)", stdoutText, searchMaxResults)
 			} else {

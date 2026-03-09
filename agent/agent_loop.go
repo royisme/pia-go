@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"sync"
 	"time"
 
 	"github.com/yologdev/yoagent/provider"
@@ -58,7 +57,6 @@ type AgentLoop struct {
 	context *types.AgentContext
 	config  *AgentLoopConfig
 	events  chan types.AgentEvent
-	mu      sync.RWMutex
 	cancel  context.CancelFunc
 }
 
@@ -101,9 +99,7 @@ func (l *AgentLoop) run(prompts []types.AgentMessage) {
 			return
 		}
 
-		for _, p := range prompts {
-			l.context.Messages = append(l.context.Messages, p)
-		}
+		l.context.Messages = append(l.context.Messages, prompts...)
 
 		l.emit(types.EventAgentStart, types.EventData{Prompt: "prompts added"})
 	} else if len(l.context.Messages) == 0 {
@@ -568,7 +564,7 @@ func (l *AgentLoop) executeParallel(toolCalls []ToolCall, ctx context.Context) T
 		})
 	}
 
-	g.Wait()
+	_ = g.Wait()
 
 	// Check steering after batch
 	steering := l.getSteeringMessages()

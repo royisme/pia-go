@@ -227,7 +227,7 @@ func truncateTextHeadTail(text string, maxLines int) string {
 	omitted := len(lines) - head - tail
 	var b strings.Builder
 	b.WriteString(strings.Join(lines[:head], "\n"))
-	b.WriteString(fmt.Sprintf("\n\n[... %d lines truncated ...]\n\n", omitted))
+	fmt.Fprintf(&b, "\n\n[... %d lines truncated ...]\n\n", omitted)
 	b.WriteString(strings.Join(lines[len(lines)-tail:], "\n"))
 	return b.String()
 }

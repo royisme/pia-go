@@ -137,7 +137,7 @@ func (p *OpenAICompatProvider) Stream(ctx context.Context, config StreamConfig, 
 	if err != nil {
 		return &ProviderError{Network: err.Error()}
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // standard defer close pattern
 
 	if resp.StatusCode != 200 {
 		bodyBytes, _ := io.ReadAll(resp.Body)
@@ -173,7 +173,7 @@ func (p *OpenAICompatProvider) Stream(ctx context.Context, config StreamConfig, 
 		}
 
 		if err := json.Unmarshal(rawLine, &chunk); err != nil {
-			return nil
+			return nil //nolint:nilerr // skip malformed SSE lines (e.g. "data: [DONE]")
 		}
 		if len(chunk.Choices) == 0 {
 			if chunk.Detail != "" {
