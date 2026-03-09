@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -55,13 +56,11 @@ func TestSubAgent_NormalExecution(t *testing.T) {
 }
 
 // TestSubAgent_ContextCancellation verifies that Execute returns promptly when
-// the parent CancellationToken is cancelled.
+// the parent CancellationToken is cancelled, and returns a cancellation error.
 func TestSubAgent_ContextCancellation(t *testing.T) {
-	// Use a slow mock that never responds (empty responses → "(no more mock responses)"
-	// text, but we cancel before it can do anything meaningful).  We use a
-	// blocking mock by providing no responses so the mock falls through to the
-	// default, but we cancel immediately.
-	mock := provider.NewMockProvider() // no responses → returns "(no more mock responses)"
+	// Use a blocking mock that hangs until its context is cancelled.
+	// This ensures Execute cannot complete normally before we cancel it.
+	mock := provider.NewMockProvider(provider.MockBlockingResponse())
 	tool := NewSubAgentTool(
 		"cancel-sub-agent",
 		"A cancellable sub-agent",
@@ -78,9 +77,6 @@ func TestSubAgent_ContextCancellation(t *testing.T) {
 		Cancel:     cancelToken,
 	}
 
-	// Cancel immediately.
-	cancelToken.Cancel()
-
 	params, _ := json.Marshal(map[string]string{"task": "do something slow"})
 
 	done := make(chan error, 1)
@@ -89,9 +85,18 @@ func TestSubAgent_ContextCancellation(t *testing.T) {
 		done <- err
 	}()
 
+	// Give the sub-agent a moment to start its blocking provider call, then cancel.
+	time.Sleep(50 * time.Millisecond)
+	cancelToken.Cancel()
+
 	select {
-	case <-done:
-		// Good — returned in time.
+	case err := <-done:
+		if err == nil {
+			t.Fatal("expected a cancellation error, got nil")
+		}
+		if !strings.Contains(err.Error(), "cancelled") {
+			t.Errorf("expected error to mention cancellation, got: %v", err)
+		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("Execute did not return within 3 seconds after context cancellation")
 	}

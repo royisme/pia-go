@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
 
 	"github.com/yologdev/yoagent/provider"
 	"github.com/yologdev/yoagent/types"
@@ -86,30 +85,17 @@ func (t *SubAgentTool) Execute(params json.RawMessage, ctx types.ToolContext) (t
 		return types.ToolResult{}, fmt.Errorf("sub-agent %s: task must not be empty", t.name)
 	}
 
-	// Derive a cancellable context from the parent's Done signal.
+	// Derive a cancellable context and wire it to the parent CancellationToken.
+	// We select directly on the token's Done channel so cancellation is
+	// immediate — no polling delay.
 	runCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-
-	// Monitor the parent CancellationToken and cancel our child context when
-	// the parent is cancelled.  Use a ticker to avoid a busy-spin.
-	parentCancel := ctx.Cancel
-	watchDone := make(chan struct{})
-	defer close(watchDone)
 	go func() {
-		ticker := time.NewTicker(10 * time.Millisecond)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-watchDone:
-				return
-			case <-runCtx.Done():
-				return
-			case <-ticker.C:
-				if parentCancel.IsCancelled() {
-					cancel()
-					return
-				}
-			}
+		select {
+		case <-ctx.Cancel.Done():
+			cancel()
+		case <-runCtx.Done():
+			// already done via normal completion or defer — nothing to do
 		}
 	}()
 
@@ -163,25 +149,39 @@ func (t *SubAgentTool) Execute(params json.RawMessage, ctx types.ToolContext) (t
 	if lastText == "" {
 		lastText = "(sub-agent produced no output)"
 	}
+	// Surface cancellation so callers can distinguish it from genuine
+	// no-output — the context is only cancelled by the watcher goroutine
+	// (i.e., the parent token fired), never by defer cancel alone.
+	if runCtx.Err() != nil {
+		return types.ToolResult{}, fmt.Errorf("sub-agent %s: cancelled", t.name)
+	}
 	return types.TextToolResult(lastText), nil
 }
 
-// extractLastAssistantText returns the concatenated text content of the last
-// assistant message in msgs, or "" if none is found.
+// extractLastAssistantText returns the text content of the last assistant
+// message in msgs.  It prefers ContentTypeText; if the final assistant message
+// contains only thinking content it returns that instead, so thinking-only
+// responses are not silently skipped.
 func extractLastAssistantText(msgs []types.AgentMessage) string {
 	for i := len(msgs) - 1; i >= 0; i-- {
 		m := msgs[i]
 		if m.Llm == nil || m.Llm.Role != types.RoleAssistant {
 			continue
 		}
-		var text string
+		var text, thinking string
 		for _, c := range m.Llm.Content {
-			if c.Type == types.ContentTypeText {
+			switch c.Type {
+			case types.ContentTypeText:
 				text += c.Text
+			case types.ContentTypeThinking:
+				thinking += c.Thinking
 			}
 		}
 		if text != "" {
 			return text
+		}
+		if thinking != "" {
+			return thinking
 		}
 	}
 	return ""

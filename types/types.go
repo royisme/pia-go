@@ -419,6 +419,14 @@ func (t *CancellationToken) Cancel() {
 	}
 }
 
+// Done returns a channel that is closed (or receives) when the token is
+// cancelled.  Unlike IsCancelled, receiving from Done is non-destructive
+// only when used in a select alongside other cases — callers must not drain
+// the channel manually.
+func (t *CancellationToken) Done() <-chan struct{} {
+	return t.cancel
+}
+
 // ---------------------------------------------------------------------------
 // Agent events (for streaming UI updates)
 // ---------------------------------------------------------------------------

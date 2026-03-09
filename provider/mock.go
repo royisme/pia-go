@@ -18,6 +18,7 @@ type MockResponse struct {
 	Text      string
 	ToolCalls []MockToolCall
 	Err       error
+	Block     bool // if true, Stream blocks until ctx is cancelled
 }
 
 type MockProvider struct {
@@ -37,6 +38,12 @@ func MockToolCallResponse(calls ...MockToolCall) MockResponse {
 	return MockResponse{ToolCalls: calls}
 }
 
+// MockBlockingResponse returns a MockResponse that blocks Stream until the
+// context is cancelled, simulating a slow or hung provider.
+func MockBlockingResponse() MockResponse {
+	return MockResponse{Block: true}
+}
+
 func (p *MockProvider) Stream(ctx context.Context, config StreamConfig, events chan<- StreamEvent) error {
 	p.mu.Lock()
 	var response MockResponse
@@ -50,6 +57,10 @@ func (p *MockProvider) Stream(ctx context.Context, config StreamConfig, events c
 
 	if response.Err != nil {
 		return response.Err
+	}
+	if response.Block {
+		<-ctx.Done()
+		return &ProviderError{Cancelled: true}
 	}
 	select {
 	case <-ctx.Done():
