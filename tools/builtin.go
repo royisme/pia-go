@@ -359,15 +359,15 @@ func EditFileTool() types.AgentTool {
 		"properties": map[string]any{
 			"path": map[string]any{
 				"type":        "string",
-				"description": "文件路径",
+				"description": "Path to the file to edit",
 			},
 			"old_text": map[string]any{
 				"type":        "string",
-				"description": "要被替换的原始内容（精确匹配含空格缩进）",
+				"description": "Exact text to replace (must match exactly including whitespace and indentation)",
 			},
 			"new_text": map[string]any{
 				"type":        "string",
-				"description": "替换后的内容",
+				"description": "Replacement text",
 			},
 		},
 		"required": []string{"path", "old_text", "new_text"},
@@ -384,6 +384,9 @@ func EditFileTool() types.AgentTool {
 			}
 			if err := json.Unmarshal(params, &args); err != nil {
 				return types.ErrorToolResult("Invalid arguments: " + err.Error()), types.NewToolInvalidArgsError(err.Error())
+			}
+			if args.OldText == "" {
+				return types.ErrorToolResult("missing 'old_text' parameter"), types.NewToolInvalidArgsError("missing 'old_text' parameter")
 			}
 			if ctx.Cancel.IsCancelled() {
 				return types.ErrorToolResult("Cancelled"), &types.ToolError{Cancelled: true}
