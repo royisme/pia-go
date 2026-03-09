@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/yologdev/yoagent/provider"
 	"github.com/yologdev/yoagent/types"
@@ -90,16 +91,20 @@ func (t *SubAgentTool) Execute(params json.RawMessage, ctx types.ToolContext) (t
 	defer cancel()
 
 	// Monitor the parent CancellationToken and cancel our child context when
-	// the parent is cancelled.
+	// the parent is cancelled.  Use a ticker to avoid a busy-spin.
 	parentCancel := ctx.Cancel
 	watchDone := make(chan struct{})
 	defer close(watchDone)
 	go func() {
+		ticker := time.NewTicker(10 * time.Millisecond)
+		defer ticker.Stop()
 		for {
 			select {
 			case <-watchDone:
 				return
-			default:
+			case <-runCtx.Done():
+				return
+			case <-ticker.C:
 				if parentCancel.IsCancelled() {
 					cancel()
 					return
