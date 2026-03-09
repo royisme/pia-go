@@ -276,8 +276,16 @@ const (
 
 // CacheConfig controls prompt caching behavior
 type CacheConfig struct {
-	Enabled  bool          `json:"enabled"`
-	Strategy CacheStrategy `json:"strategy"`
+	Enabled  bool               `json:"enabled"`
+	Strategy CacheStrategy      `json:"strategy"`
+	Manual   *ManualCacheConfig `json:"manual,omitempty"`
+}
+
+// ManualCacheConfig defines which parts of the prompt should use cache breakpoints
+type ManualCacheConfig struct {
+	CacheSystem   bool `json:"cacheSystem"`
+	CacheTools    bool `json:"cacheTools"`
+	CacheMessages bool `json:"cacheMessages"`
 }
 
 func DefaultCacheConfig() CacheConfig {
